@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wedge Thin Film — Interference Simulation</title>
+<style>
+  body {
+    background: #000;
+    color: #fff;
+    font-family: Arial, sans-serif;
+    text-align: center;
+    margin: 0;
+    padding: 0;
+  }
+  h2 {
+    color: gold;
+    margin-top: 10px;
+  }
+  canvas {
+    width: 95vw;
+    height: 65vh;
+    border: 2px solid #333;
+    margin-top: 10px;
+    background: black;
+  }
+  .controls {
+    margin: 20px auto;
+    width: 90%;
+    text-align: left;
+  }
+  label {
+    display: inline-block;
+    width: 180px;
+    font-size: 14px;
+  }
+  input {
+    width: 60%;
+  }
+  .info {
+    color: #0f0;
+    font-size: 14px;
+    margin-top: 10px;
+  }
+</style>
+</head>
+<body>
+<h2> Wedge Thin Film — Effect of Wedge Angle on Interference</h2>
+<canvas id="canvas"></canvas>
+
+<div class="controls">
+  <div>
+    <label>Wavelength (λ) [nm]:</label>
+    <input type="range" id="wavelength" min="370" max="800" value="590" step="10">
+    <span id="wlVal">550</span>
+  </div>
+  <div>
+    <label>Wedge Angle (α) [radians]:</label>
+    <input type="range" id="angle" min="0.0000001" max="0.1" value="0.001" step="0.000001">
+    <span id="angleVal">0.002</span>
+  </div>
+  <div>
+    <label>Refractive Index (n):</label>
+    <input type="range" id="refractiveIndex" min="1.0" max="2.0" value="1.33" step="0.01">
+    <span id="nVal">1.33</span>
+  </div>
+</div>
+
+<div class="info" id="infoText"></div>
+<div class="info" id="conditions"></div>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth * 0.95;
+canvas.height = window.innerHeight * 0.65;
+
+// --- Convert wavelength to RGB color ---
+function wavelengthToRGB(wavelength) {
+  let R, G, B;
+  const gamma = 0.8;
+  const intensityMax = 255;
+  if (wavelength >= 380 && wavelength < 440) {
+    R = -(wavelength - 440) / (440 - 380); G = 0.0; B = 1.0;
+  } else if (wavelength >= 440 && wavelength < 490) {
+    R = 0.0; G = (wavelength - 440) / (490 - 440); B = 1.0;
+  } else if (wavelength >= 490 && wavelength < 510) {
+    R = 0.0; G = 1.0; B = -(wavelength - 510) / (510 - 490);
+  } else if (wavelength >= 510 && wavelength < 580) {
+    R = (wavelength - 510) / (580 - 510); G = 1.0; B = 0.0;
+  } else if (wavelength >= 580 && wavelength < 645) {
+    R = 1.0; G = -(wavelength - 645) / (645 - 580); B = 0.0;
+  } else if (wavelength >= 645 && wavelength <= 780) {
+    R = 1.0; G = 0.0; B = 0.0;
+  } else {
+    R = G = B = 0.0;
+  }
+
+  let factor;
+  if (wavelength >= 380 && wavelength < 420)
+    factor = 0.3 + 0.7 * (wavelength - 380) / (420 - 380);
+  else if (wavelength >= 420 && wavelength < 701)
+    factor = 1.0;
+  else if (wavelength >= 701 && wavelength < 781)
+    factor = 0.3 + 0.7 * (780 - wavelength) / (780 - 700);
+  else
+    factor = 0.0;
+
+  const adjust = v => Math.round(intensityMax * Math.pow(v * factor, gamma));
+  return [adjust(R), adjust(G), adjust(B)];
+}
+
+function drawWedge() {
+  const wavelength = parseFloat(document.getElementById("wavelength").value) * 1e-9;
+  const angle = parseFloat(document.getElementById("angle").value);
+  const n = parseFloat(document.getElementById("refractiveIndex").value);
+
+  document.getElementById("wlVal").textContent = (wavelength * 1e9).toFixed(0);
+  document.getElementById("angleVal").textContent = angle.toExponential(3);
+  document.getElementById("nVal").textContent = n.toFixed(2);
+
+  const width = canvas.width;
+  const height = canvas.height;
+
+  const L = 0.005; 
+
+  const pixelsPerMeter = width / L;
+  const imageData = ctx.createImageData(width, height);
+  const data = imageData.data;
+  const rgb = wavelengthToRGB(wavelength * 1e9);
+
+  const t_end = L * angle;
+
+  for (let x = 0; x < width; x++) {
+    const position = x / pixelsPerMeter;
+    const t = position * angle;
+    const delta = (4 * Math.PI * n * t) / wavelength;
+    const I = 0.5 * (1 + Math.cos(delta));
+
+    const r = rgb[0] * I;
+    const g = rgb[1] * I;
+    const b = rgb[2] * I;
+
+    for (let y = 0; y < height; y++) {
+      const idx = (y * width + x) * 4;
+      data[idx] = r;
+      data[idx + 1] = g;
+      data[idx + 2] = b;
+      data[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(imageData, 0, 0);
+
+  const fringeWidth = wavelength / (2 * n * angle);
+  const beta_mm = fringeWidth * 1e3;
+
+  const spacer_um = t_end * 1e6;
+
+  document.getElementById("infoText").innerHTML = `
+    λ = ${(wavelength * 1e9).toFixed(0)} nm |
+    α = ${angle.toExponential(3)} rad |
+    n = ${n.toFixed(2)}<br>
+    <b>Fringe Width (β):</b> ${beta_mm.toFixed(4)} mm |
+    <b>Spacer Thickness:</b> ${spacer_um.toFixed(3)} µm
+  `;
+
+  document.getElementById("conditions").innerHTML = `
+    <b>Conditions of Interference:</b><br>
+    Constructive (Bright): 2n·t = m·λ<br>
+    Destructive (Dark): 2n·t = (m + ½)·λ
+  `;
+}
+
+document.querySelectorAll("input").forEach(input => {
+  input.addEventListener("input", drawWedge);
+});
+
+drawWedge();
+</script>
+</body>
+</html>
